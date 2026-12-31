@@ -1,0 +1,23 @@
+{
+  "model": "gemini-flash-lite-latest",
+  "claims_done": 96,
+  "claims_planned": 102,
+  "accuracy": 0.6458,
+  "confident_answers": 53,
+  "confident_correct": 39,
+  "confident_precision": 0.7358,
+  "by_label": {
+    "SUPPORTED": {
+      "claims": 32,
+      "correct": 22
+    },
+    "REFUTED": {
+      "claims": 31,
+      "correct": 17
+    },
+    "NOT_ENOUGH_EVIDENCE": {
+      "claims": 33,
+      "correct": 23
+    }
+  }
+}

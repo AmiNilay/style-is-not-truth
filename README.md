@@ -74,6 +74,27 @@ bugs: a busy Wikipedia search was silently treated as "no evidence", and correct
 quotes were rejected when the model put the page title in front. Runs before
 those were fixed scored between 9 and 11.
 
+### On claims it did not choose: FEVER
+
+[FEVER](https://fever.ai/dataset/fever.html) is a public set of labelled claims. On
+a fixed random sample of 96, the fact checker got **64.6%** right, where guessing
+scores about 33%.
+
+| Correct answer | Claims | Got it right |
+|---|---|---|
+| Supported | 32 | 22 (69%) |
+| Refuted | 31 | 17 (55%) |
+| Not enough evidence | 33 | 23 (70%) |
+
+- When it committed to Supported or Refuted, it was right 39 times out of 53 (74%).
+- It mixed up Supported and Refuted 4 times. Its most common mistake, 20 times,
+  was missing evidence and answering "Not enough evidence".
+- FEVER was labelled from 2017 Wikipedia pages and this app reads today's, so some
+  differences may come from changed pages or debatable labels.
+- 102 claims were planned. The free LLM limit ran out before the last 6.
+- This was one run, and nothing was tuned after seeing the results. Every answer is
+  in [fever_results.jsonl](reports/fever_results.jsonl).
+
 ## The app
 
 One button runs both checks and shows them side by side:
@@ -118,6 +139,7 @@ pip install -r requirements-train.txt
 python src/train_bert.py          # about 27 minutes on a GTX 1650
 python src/evaluate_llm.py        # needs an LLM key
 python src/evaluate_factcheck.py  # needs an LLM key
+python src/evaluate_fever.py      # needs an LLM key, can be resumed
 ```
 
 ## Limits
