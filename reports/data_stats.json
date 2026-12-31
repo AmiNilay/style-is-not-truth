@@ -1,0 +1,20 @@
+{
+  "raw_rows": 44898,
+  "after_cleaning": 37678,
+  "train": {
+    "REAL": 16682,
+    "FAKE": 13460
+  },
+  "val": {
+    "REAL": 2086,
+    "FAKE": 1682
+  },
+  "test": {
+    "REAL": 2085,
+    "FAKE": 1683
+  },
+  "external": {
+    "FAKE": 2984,
+    "REAL": 2935
+  }
+}

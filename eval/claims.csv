@@ -1,0 +1,13 @@
+claim,expected
+The Eiffel Tower is located in Paris.,SUPPORTED
+Barack Obama was born in Hawaii.,SUPPORTED
+The Amazon River is in South America.,SUPPORTED
+Marie Curie won two Nobel Prizes.,SUPPORTED
+The Eiffel Tower is located in Berlin.,REFUTED
+Barack Obama was born in Kenya.,REFUTED
+The Great Wall of China is in Brazil.,REFUTED
+Albert Einstein won the Nobel Prize in Literature.,REFUTED
+The mayor of a small town secretly owns forty-two cats.,NOT_ENOUGH_EVIDENCE
+A local bakery sold exactly 913 loaves last Tuesday.,NOT_ENOUGH_EVIDENCE
+My neighbour's car was repainted green this morning.,NOT_ENOUGH_EVIDENCE
+A senator privately told a friend that they dislike pineapple.,NOT_ENOUGH_EVIDENCE

@@ -1,131 +1,101 @@
-import os
+"""Fine-tune DistilBERT on the cleaned data. Sized for a 4 GB GPU.
+
+Run from the project root after prepare_data.py.
+"""
+import json
+import time
+from pathlib import Path
+
 import pandas as pd
 import torch
-from torch.utils.data import Dataset, DataLoader
-from transformers import DistilBertTokenizer, DistilBertForSequenceClassification
-from torch.optim import AdamW
-from sklearn.preprocessing import LabelEncoder
-from sklearn.metrics import accuracy_score, classification_report
-from tqdm import tqdm
-import joblib
+from sklearn.metrics import accuracy_score, confusion_matrix, f1_score
+from torch.utils.data import DataLoader
+from transformers import (AutoModelForSequenceClassification, AutoTokenizer,
+                          get_linear_schedule_with_warmup)
 
-# Custom Dataset
-class NewsDataset(Dataset):
-    def __init__(self, texts, labels, tokenizer, max_len=512):
-        self.texts = texts
-        self.labels = labels
-        self.tokenizer = tokenizer
-        self.max_len = max_len
+DATA = Path("data/processed")
+OUT = Path("models/distilbert")
+BASE = "distilbert-base-uncased"
+LABELS = ["FAKE", "REAL"]
+MAX_LEN, BATCH, LR, EPOCHS, SEED = 256, 16, 3e-5, 1, 42
 
-    def __len__(self):
-        return len(self.texts)
 
-    def __getitem__(self, idx):
-        text = str(self.texts[idx])
-        label = self.labels[idx]
-        encoding = self.tokenizer(
-            text,
-            truncation=True,
-            padding="max_length",
-            max_length=self.max_len,
-            return_tensors="pt"
-        )
-        return {
-            "input_ids": encoding["input_ids"].squeeze(),
-            "attention_mask": encoding["attention_mask"].squeeze(),
-            "labels": torch.tensor(label, dtype=torch.long)
-        }
+def loader(df, tokenizer, shuffle=False):
+    rows = list(zip(df["text"].tolist(), [LABELS.index(x) for x in df["label"]]))
+
+    def collate(batch):
+        texts, labels = zip(*batch)
+        enc = tokenizer(list(texts), truncation=True, max_length=MAX_LEN,
+                        padding=True, return_tensors="pt")
+        enc["labels"] = torch.tensor(labels)
+        return enc
+
+    return DataLoader(rows, batch_size=BATCH, shuffle=shuffle, collate_fn=collate)
+
+
+@torch.no_grad()
+def score(model, data, device) -> dict:
+    model.eval()
+    preds, labels = [], []
+    for batch in data:
+        labels.extend(batch.pop("labels").tolist())
+        with torch.autocast(device.type, enabled=device.type == "cuda"):
+            logits = model(**batch.to(device)).logits
+        preds.extend(logits.argmax(1).cpu().tolist())
+    return {
+        "accuracy": round(float(accuracy_score(labels, preds)), 4),
+        "macro_f1": round(float(f1_score(labels, preds, average="macro")), 4),
+        "confusion_FAKE_REAL": confusion_matrix(labels, preds, labels=[0, 1]).tolist(),
+    }
+
 
 def main():
-    # Paths
-    fake_path = os.path.join("data", "Fake.csv")
-    true_path = os.path.join("data", "True.csv")
-    model_dir = "models"
-    os.makedirs(model_dir, exist_ok=True)
-
-    # 1. Load Data
-    fake_df = pd.read_csv(fake_path)
-    true_df = pd.read_csv(true_path)
-
-    # Add labels
-    fake_df["label"] = "FAKE"
-    true_df["label"] = "REAL"
-
-    # Concatenate
-    df = pd.concat([fake_df, true_df], axis=0).reset_index(drop=True)
-
-    # Ensure required columns
-    if "text" not in df.columns or "label" not in df.columns:
-        raise ValueError("CSV files must contain a 'text' column")
-
-    texts = df["text"].tolist()
-    labels = df["label"].tolist()
-
-    # Encode labels
-    le = LabelEncoder()
-    labels = le.fit_transform(labels)
-
-    # 2. Tokenizer
-    tokenizer = DistilBertTokenizer.from_pretrained("distilbert-base-uncased")
-
-    # 3. Dataset & DataLoader
-    dataset = NewsDataset(texts, labels, tokenizer)
-    dataloader = DataLoader(dataset, batch_size=8, shuffle=True)
-
-    # 4. Model
-    model = DistilBertForSequenceClassification.from_pretrained(
-        "distilbert-base-uncased",
-        num_labels=len(le.classes_)
-    )
-
+    torch.manual_seed(SEED)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    model.to(device)
+    print("device:", device)
 
-    # 5. Training
-    optimizer = AdamW(model.parameters(), lr=5e-5)
+    tokenizer = AutoTokenizer.from_pretrained(BASE)
+    parts = {n: pd.read_csv(DATA / f"{n}.csv") for n in ["train", "val", "test", "external"]}
+    train = loader(parts["train"], tokenizer, shuffle=True)
 
-    model.train()
-    for epoch in range(1):  # 1 epoch for demo
-        loop = tqdm(dataloader, desc=f"Epoch {epoch+1}")
-        for batch in loop:
+    model = AutoModelForSequenceClassification.from_pretrained(
+        BASE, num_labels=2,
+        id2label=dict(enumerate(LABELS)), label2id={l: i for i, l in enumerate(LABELS)},
+    ).to(device)
+
+    optimizer = torch.optim.AdamW(model.parameters(), lr=LR, weight_decay=0.01)
+    total = len(train) * EPOCHS
+    scheduler = get_linear_schedule_with_warmup(optimizer, total // 10, total)
+    scaler = torch.amp.GradScaler(enabled=device.type == "cuda")
+
+    start, step = time.time(), 0
+    for epoch in range(EPOCHS):
+        model.train()
+        for batch in train:
+            with torch.autocast(device.type, enabled=device.type == "cuda"):
+                loss = model(**batch.to(device)).loss
+            scaler.scale(loss).backward()
+            scaler.step(optimizer)
+            scaler.update()
+            scheduler.step()
             optimizer.zero_grad()
-            input_ids = batch["input_ids"].to(device)
-            attention_mask = batch["attention_mask"].to(device)
-            labels = batch["labels"].to(device)
+            step += 1
+            if step % 100 == 0 or step == 20:
+                left = (time.time() - start) / step * (total - step) / 60
+                print(f"step {step}/{total} loss {loss.item():.4f} ~{left:.0f} min left", flush=True)
 
-            outputs = model(input_ids, attention_mask=attention_mask, labels=labels)
-            loss = outputs.loss
-            loss.backward()
-            optimizer.step()
+        print("val:", score(model, loader(parts["val"], tokenizer), device), flush=True)
+        # Save before evaluating further, so a later error cannot lose the training
+        OUT.mkdir(parents=True, exist_ok=True)
+        model.save_pretrained(OUT)
+        tokenizer.save_pretrained(OUT)
 
-            loop.set_postfix(loss=loss.item())
+    results = {s: score(model, loader(parts[s], tokenizer), device) for s in ["val", "test", "external"]}
+    results["train_minutes"] = round((time.time() - start) / 60, 1)
+    Path("reports").mkdir(exist_ok=True)
+    Path("reports/distilbert.json").write_text(json.dumps(results, indent=2))
+    print(json.dumps(results, indent=2))
 
-    # 6. Evaluation (quick check on training set for demo)
-    model.eval()
-    all_preds, all_labels = [], []
-    with torch.no_grad():
-        for batch in dataloader:
-            input_ids = batch["input_ids"].to(device)
-            attention_mask = batch["attention_mask"].to(device)
-            labels = batch["labels"].cpu().numpy()
-
-            outputs = model(input_ids, attention_mask=attention_mask)
-            logits = outputs.logits.cpu().numpy()
-            preds = logits.argmax(axis=1)
-
-            all_preds.extend(preds)
-            all_labels.extend(labels)
-
-    acc = accuracy_score(all_labels, all_preds)
-    print(f"✅ DistilBERT Accuracy (demo eval): {acc:.2f}")
-    print(classification_report(all_labels, all_preds, target_names=le.classes_))
-
-    # 7. Save model, tokenizer, and label encoder
-    model.save_pretrained(model_dir)
-    tokenizer.save_pretrained(model_dir)
-    joblib.dump(le, os.path.join(model_dir, "label_encoder.pkl"))
-
-    print("✅ DistilBERT model, tokenizer, and label encoder saved in 'models/'")
 
 if __name__ == "__main__":
     main()

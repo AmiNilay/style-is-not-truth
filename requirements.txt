@@ -1,6 +1,6 @@
 pandas
-scikit-learn
-streamlit
+scikit-learn==1.9.1
 joblib
-seaborn
-matplotlib
+streamlit
+requests
+python-dotenv

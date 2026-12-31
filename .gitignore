@@ -5,5 +5,8 @@ __pycache__/
 .streamlit/secrets.toml
 data/*.csv
 data/external/
-models/
+models/*
+!models/baseline.joblib
 *.pkl
+venv/
+data/processed/

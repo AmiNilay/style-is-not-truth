@@ -1,0 +1,62 @@
+{
+  "before_cleaning": {
+    "test": {
+      "accuracy": 0.9838,
+      "macro_f1": 0.9836,
+      "confusion_FAKE_REAL": [
+        [
+          1639,
+          44
+        ],
+        [
+          17,
+          2068
+        ]
+      ]
+    },
+    "external": {
+      "accuracy": 0.5695,
+      "macro_f1": 0.5246,
+      "confusion_FAKE_REAL": [
+        [
+          2595,
+          389
+        ],
+        [
+          2159,
+          776
+        ]
+      ]
+    }
+  },
+  "after_cleaning": {
+    "test": {
+      "accuracy": 0.9732,
+      "macro_f1": 0.9728,
+      "confusion_FAKE_REAL": [
+        [
+          1611,
+          72
+        ],
+        [
+          29,
+          2056
+        ]
+      ]
+    },
+    "external": {
+      "accuracy": 0.5569,
+      "macro_f1": 0.5133,
+      "confusion_FAKE_REAL": [
+        [
+          2533,
+          451
+        ],
+        [
+          2172,
+          763
+        ]
+      ]
+    }
+  }
+}
