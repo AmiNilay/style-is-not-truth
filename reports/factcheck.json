@@ -1,67 +1,79 @@
 {
   "claims": 12,
-  "correct": 11,
+  "correct": 12,
   "confident_and_wrong": 0,
   "details": [
     {
       "claim": "The Eiffel Tower is located in Paris.",
       "expected": "SUPPORTED",
-      "got": "SUPPORTED"
+      "got": "SUPPORTED",
+      "reason": "Source 2 explicitly states that the Eiffel Tower is located in Paris, France."
     },
     {
       "claim": "Barack Obama was born in Hawaii.",
       "expected": "SUPPORTED",
-      "got": "SUPPORTED"
+      "got": "SUPPORTED",
+      "reason": "Source 1 explicitly states that Barack Obama was born in Honolulu, Hawaii."
     },
     {
       "claim": "The Amazon River is in South America.",
       "expected": "SUPPORTED",
-      "got": "SUPPORTED"
+      "got": "SUPPORTED",
+      "reason": "Source 1 explicitly states that the Amazon River is in South America."
     },
     {
       "claim": "Marie Curie won two Nobel Prizes.",
       "expected": "SUPPORTED",
-      "got": "SUPPORTED"
+      "got": "SUPPORTED",
+      "reason": "Source 3 explicitly states that Marie Curie won a Nobel Prize twice."
     },
     {
       "claim": "The Eiffel Tower is located in Berlin.",
       "expected": "REFUTED",
-      "got": "REFUTED"
+      "got": "REFUTED",
+      "reason": "The Eiffel Tower is located in Paris, France, not Berlin."
     },
     {
       "claim": "Barack Obama was born in Kenya.",
       "expected": "REFUTED",
-      "got": "REFUTED"
+      "got": "REFUTED",
+      "reason": "Source 1 states that Barack Obama was born in Honolulu, Hawaii, and notes that claims of him being born in Kenya are false assertions made by political opponents and conspiracy theories."
     },
     {
       "claim": "The Great Wall of China is in Brazil.",
       "expected": "REFUTED",
-      "got": "REFUTED"
+      "got": "REFUTED",
+      "reason": "The sources state that the Great Wall of China is located in China, not Brazil."
     },
     {
       "claim": "Albert Einstein won the Nobel Prize in Literature.",
       "expected": "REFUTED",
-      "got": "NOT_ENOUGH_EVIDENCE"
+      "got": "REFUTED",
+      "reason": "Einstein won the Nobel Prize in Physics, not in Literature."
     },
     {
       "claim": "The mayor of a small town secretly owns forty-two cats.",
       "expected": "NOT_ENOUGH_EVIDENCE",
-      "got": "NOT_ENOUGH_EVIDENCE"
+      "got": "NOT_ENOUGH_EVIDENCE",
+      "reason": "None of the sources mention a mayor of a small town secretly owning forty-two cats."
     },
     {
       "claim": "A local bakery sold exactly 913 loaves last Tuesday.",
       "expected": "NOT_ENOUGH_EVIDENCE",
-      "got": "NOT_ENOUGH_EVIDENCE"
+      "got": "NOT_ENOUGH_EVIDENCE",
+      "reason": "No clear evidence found."
     },
     {
       "claim": "My neighbour's car was repainted green this morning.",
       "expected": "NOT_ENOUGH_EVIDENCE",
-      "got": "NOT_ENOUGH_EVIDENCE"
+      "got": "NOT_ENOUGH_EVIDENCE",
+      "reason": "The provided sources contain no information about the user's neighbour's car."
     },
     {
       "claim": "A senator privately told a friend that they dislike pineapple.",
       "expected": "NOT_ENOUGH_EVIDENCE",
-      "got": "NOT_ENOUGH_EVIDENCE"
+      "got": "NOT_ENOUGH_EVIDENCE",
+      "reason": "The provided sources do not contain any information about a senator telling a friend that they dislike pineapple."
     }
   ]
 }

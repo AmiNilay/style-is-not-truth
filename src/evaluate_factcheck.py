@@ -16,8 +16,10 @@ def main():
     for claim, expected in claims[["claim", "expected"]].itertuples(index=False):
         # Build the search phrase the same way the app does
         found = extract_claims(claim)
-        got = check_claim(claim, found[0].get("search") if found else None)["verdict"]
-        rows.append({"claim": claim, "expected": expected, "got": got})
+        answer = check_claim(claim, found[0].get("search") if found else None)
+        got = answer["verdict"]
+        rows.append({"claim": claim, "expected": expected, "got": got,
+                     "reason": answer["reason"]})
         print(f"{expected:>20} -> {got:<20} {claim}", flush=True)
 
     result = {

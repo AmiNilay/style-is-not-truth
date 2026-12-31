@@ -4,6 +4,7 @@ import re
 import time
 
 import requests
+from sklearn.feature_extraction.text import TfidfVectorizer
 
 from llm import ask_json
 
@@ -29,21 +30,53 @@ def extract_claims(article: str) -> list[dict]:
     return ask_json(EXTRACT_PROMPT, article[:4000]).get("claims", [])[:3]
 
 
-def search_wikipedia(query: str) -> list[dict]:
-    params = {"action": "query", "format": "json", "generator": "search",
-              "gsrsearch": query, "gsrlimit": 3, "prop": "extracts|info",
-              "exintro": 1, "explaintext": 1, "inprop": "url"}
-    for attempt in range(4):
+def _wikipedia(**params) -> dict:
+    for attempt in range(5):
         time.sleep(1)  # stay well inside Wikipedia's rate limit
-        response = requests.get("https://en.wikipedia.org/w/api.php", params=params,
-                                headers=HEADERS, timeout=20)
-        if response.status_code != 429 or attempt == 3:
-            break
-        time.sleep(min(float(response.headers.get("retry-after", 10)), 60))
-    response.raise_for_status()
-    pages = response.json().get("query", {}).get("pages", {}).values()
-    return [{"title": p["title"], "url": p["fullurl"], "text": p.get("extract", "")[:1500]}
-            for p in sorted(pages, key=lambda p: p["index"]) if p.get("extract")]
+        response = requests.get("https://en.wikipedia.org/w/api.php", headers=HEADERS, timeout=20,
+                                params={"action": "query", "format": "json", **params})
+        if response.status_code != 429:
+            response.raise_for_status()
+            body = response.json()
+            # A busy search reports its error inside a successful reply
+            if "error" not in body:
+                return body.get("query", {})
+        if attempt < 4:
+            time.sleep(min(float(response.headers.get("retry-after", 5)), 60))
+    # Failing loudly is better than reporting "no evidence" when nothing was searched
+    raise RuntimeError("Wikipedia is busy. Please try again in a minute.")
+
+
+def best_passages(text: str, claim: str, limit: int = 3000) -> str:
+    """Keep the introduction plus the paragraphs that best match the claim."""
+    paragraphs = [p.strip()[:1200] for p in text.split("\n") if len(p.split()) >= 8]
+    if not paragraphs:
+        return text[:limit]
+    try:
+        matrix = TfidfVectorizer(stop_words="english").fit_transform(paragraphs + [claim])
+    except ValueError:  # nothing but common words
+        return text[:limit]
+    scores = (matrix[:-1] @ matrix[-1].T).toarray().ravel()
+    ranked = [0] + sorted(range(1, len(paragraphs)), key=lambda i: -scores[i])
+    chosen, used = [], 0
+    for i in ranked:
+        if used + len(paragraphs[i]) <= limit:
+            chosen.append(i)
+            used += len(paragraphs[i])
+    return "\n".join(paragraphs[i] for i in sorted(chosen))
+
+
+def search_wikipedia(query: str, claim: str) -> list[dict]:
+    sources = []
+    for hit in _wikipedia(list="search", srsearch=query, srlimit=3).get("search", []):
+        # Full page text can only be requested one page at a time
+        pages = _wikipedia(titles=hit["title"], prop="extracts|info",
+                           explaintext=1, inprop="url").get("pages", {})
+        for page in pages.values():
+            if page.get("extract"):
+                sources.append({"title": page["title"], "url": page["fullurl"],
+                                "text": best_passages(page["extract"], claim)})
+    return sources
 
 
 def search_factchecks(query: str) -> list[dict]:
@@ -77,7 +110,9 @@ def judge(claim: str, sources: list[dict]) -> dict:
               "reason": "No clear evidence found.", "source": None}
     if not sources:
         return result
-    listing = "\n\n".join(f"[{i}] {s['title']}: {s['text']}" for i, s in enumerate(sources, 1))
+    # Title on its own line, so it does not get copied into the quote
+    listing = "\n\n".join(f"Source [{i}], titled {s['title']}\n{s['text']}"
+                          for i, s in enumerate(sources, 1))
     reply = ask_json(JUDGE_PROMPT, f"Claim: {claim}\n\nSources:\n{listing}")
     result["reason"] = reply.get("reason") or result["reason"]
     verdict, number = reply.get("verdict"), reply.get("source")
@@ -86,6 +121,7 @@ def judge(claim: str, sources: list[dict]) -> dict:
     if (verdict in VERDICTS - {"NOT_ENOUGH_EVIDENCE"}
             and isinstance(number, int) and 1 <= number <= len(sources)):
         source = sources[number - 1]
+        quote = quote.removeprefix(f"{source['title']}:").strip()
         if _squash(quote) and _squash(quote) in _squash(source["text"]):
             result.update(verdict=verdict, quote=quote, source=source)
         else:
@@ -95,7 +131,7 @@ def judge(claim: str, sources: list[dict]) -> dict:
 
 def check_claim(claim: str, search: str | None = None) -> dict:
     query = search or claim
-    return judge(claim, search_factchecks(query) + search_wikipedia(query))
+    return judge(claim, search_factchecks(query) + search_wikipedia(query, claim))
 
 
 def check_article(article: str) -> list[dict]:

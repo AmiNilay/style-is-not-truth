@@ -1,5 +1,7 @@
 # Style Is Not Truth
 
+[![tests](https://github.com/AmiNilay/style-is-not-truth/actions/workflows/tests.yml/badge.svg)](https://github.com/AmiNilay/style-is-not-truth/actions/workflows/tests.yml)
+
 A fake news classifier that scores **99.7%** on its own test set and **43.5%** on
 news from a different collection, and the source-backed fact checker built in
 response.
@@ -59,18 +61,19 @@ seen during its own training, which would flatter its score.
 flowchart LR
     A[Article] --> B[LLM picks up to 3 claims]
     B --> C[Search Wikipedia and Google Fact Check]
-    C --> D[LLM judges using only that evidence]
+    C --> D[LLM judges using only the most relevant passages]
     D --> E{Is the quote really in the source?}
     E -- yes --> F[Supported or Refuted, with link]
     E -- no --> G[Not enough evidence]
 ```
 
-On [12 hand-written claims](eval/claims.csv) it got 11 right and gave no
-confident wrong answers. The miss was answered "Not enough evidence".
+On [12 hand-written claims](eval/claims.csv), two runs scored 11 and 12 correct,
+with no confident wrong answers. The miss was answered "Not enough evidence".
 
-This is a small, easy test. An earlier run searched with the whole claim sentence
-and missed some false claims; the figure above is from after the evaluation was
-changed to build short search phrases, as the app does.
+This is a small, easy test, and answers vary between runs. It also exposed real
+bugs: a busy Wikipedia search was silently treated as "no evidence", and correct
+quotes were rejected when the model put the page title in front. Runs before
+those were fixed scored between 9 and 11.
 
 ## The app
 
@@ -122,6 +125,8 @@ python src/evaluate_factcheck.py  # needs an LLM key
 - Fact checking covers only what its sources cover. Recent or local events will
   usually come back as "Not enough evidence".
 - Each model was trained once with one random seed.
+- The quote check proves the quoted words are in the source. It cannot prove that
+  they really support the verdict, so open the link before relying on it.
 
 ## Tests
 

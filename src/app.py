@@ -12,21 +12,27 @@ sys.path.insert(0, str(SRC))
 
 import factcheck  # noqa: E402
 import llm  # noqa: E402
+from limits import SharedChecks  # noqa: E402
 from textclean import clean  # noqa: E402
 
 UNSURE_BELOW = 0.70
 MIN_WORDS = 30
 MAX_CHECKS_PER_SESSION = 3
+MAX_CHECKS_PER_DAY = 30  # shared by all visitors, to protect the free LLM limit
 
 st.set_page_config(page_title="Fake News Detector", layout="centered")
 
 
-def load_secrets() -> int:
-    """Copy API keys from Streamlit secrets. Returns how many secrets the app sees."""
+def load_secrets() -> str:
+    """Copy API keys from Streamlit secrets. Returns a hint for when no key is found."""
     try:
         found = dict(st.secrets)
-    except Exception:  # no secrets file, or it cannot be read
-        return 0
+    except Exception as error:
+        # Never show the error text itself: it could quote part of a key
+        if "parsing" in str(error).lower():
+            return ('The secrets could not be read. Put the value in quotes: '
+                    'GEMINI_API_KEY = "..."')
+        return "No secrets are saved for this app."
     for value in list(found.values()):
         if hasattr(value, "items"):  # keys placed under a [section] heading
             found.update(value)
@@ -34,11 +40,16 @@ def load_secrets() -> int:
         value = str(found.get(name, "")).strip()
         if value:
             os.environ[name] = value
-    return len(found)
+    return "The saved secrets have no filled-in key with either name."
 
 
 # On Streamlit Cloud the keys come from the app's secrets
-SECRET_COUNT = load_secrets()
+SECRET_HINT = load_secrets()
+
+
+@st.cache_resource
+def shared_checks() -> SharedChecks:
+    return SharedChecks(MAX_CHECKS_PER_DAY)
 
 
 @st.cache_resource
@@ -90,12 +101,64 @@ def show_style(name: str, p_real: float):
         st.error(f"**{name}:** reads like fake news ({confidence:.0%})")
 
 
+def run_style_check(text: str) -> list:
+    """Return (model name, probability of real, influential words) for each model."""
+    model = load_baseline()
+    p_real = float(model.predict_proba([text])[0, 1])
+    found = [("Simple model (TF-IDF)", p_real, influential_words(model, text, p_real >= 0.5))]
+    bert = load_bert()
+    if bert:
+        found.append(("DistilBERT", bert_probability_real(text, bert), []))
+    return found
+
+
+def run_fact_check(text: str):
+    """Return the results, or None after showing why there are none."""
+    shared = shared_checks()
+    saved = shared.get(text)
+    if saved is not None:  # asked before: costs nothing
+        return saved
+    used = st.session_state.get("checks", 0)
+    if used >= MAX_CHECKS_PER_SESSION:
+        st.warning("Demo limit reached for this visit.")
+        return None
+    if not shared.take():
+        st.warning("The demo has used today's free checks. Please try again tomorrow.")
+        return None
+    st.session_state["checks"] = used + 1
+    try:
+        with st.spinner("Searching for evidence..."):
+            results = factcheck.check_article(text)
+    except Exception as error:  # show API problems instead of crashing
+        st.error(f"Could not check facts: {error}")
+        return None
+    shared.save(text, results)
+    return results
+
+
+def show_facts(results: list):
+    if not results:
+        st.info("No checkable claims found.")
+    for item in results:
+        label = {"SUPPORTED": "✅ Supported", "REFUTED": "❌ Refuted"}.get(
+            item["verdict"], "❔ Not enough evidence")
+        st.markdown(f"**{label}**")
+        st.text(item["claim"])
+        if item["source"]:
+            st.text(f"Evidence: \"{item['quote']}\"")
+            st.link_button(item["source"]["title"], item["source"]["url"])
+        else:
+            st.caption(item["reason"])
+
+
 st.title("📰 Fake News Detector")
 st.caption("Trained on US political news from around 2016 to 2017. It can be wrong.")
 article = st.text_area("Paste a news article (English):", height=220, max_chars=10000)
 
 style_tab, fact_tab = st.tabs(["Writing style", "Fact check"])
 
+# Results are kept in the session so that using one tab does not wipe the other.
+# Each is stored with its article and hidden once the text changes.
 with style_tab:
     st.write("Judges **how** the text is written, not whether it is true.")
     st.caption("In testing on news from another collection, this check was right only "
@@ -105,46 +168,27 @@ with style_tab:
         if len(text.split()) < MIN_WORDS:
             st.warning(f"Please paste at least {MIN_WORDS} words.")
         else:
-            model = load_baseline()
-            p_real = float(model.predict_proba([text])[0, 1])
-            show_style("Simple model (TF-IDF)", p_real)
-            words = influential_words(model, text, p_real >= 0.5)
+            st.session_state["style"] = (article, run_style_check(text))
+    checked, found = st.session_state.get("style", (None, []))
+    if checked == article:
+        for name, p_real, words in found:
+            show_style(name, p_real)
             if words:
                 st.write("Words that pushed it that way: " + ", ".join(words))
-            bert = load_bert()
-            if bert:
-                show_style("DistilBERT", bert_probability_real(text, bert))
 
 with fact_tab:
     st.write("Picks out claims and looks for evidence, with links.")
-    used = st.session_state.get("checks", 0)
     if not llm.api_key():
         st.info("Fact checking needs a free GEMINI_API_KEY or GROQ_API_KEY.")
-        # A count only: never show names or values, which could expose a key
-        st.caption(f"Saved secrets this app can see: {SECRET_COUNT}. "
-                   "None of them is a filled-in key with either name.")
-    elif st.button("Check facts"):
-        if not article.strip():
-            st.warning("Please paste some text first.")
-        elif used >= MAX_CHECKS_PER_SESSION:
-            st.warning("Demo limit reached for this visit.")
-        else:
-            st.session_state["checks"] = used + 1
-            try:
-                with st.spinner("Searching for evidence..."):
-                    results = factcheck.check_article(article)
-            except Exception as error:  # show API problems instead of crashing
-                st.error(f"Could not check facts: {error}")
-                results = None
-            if results == []:
-                st.info("No checkable claims found.")
-            for item in results or []:
-                label = {"SUPPORTED": "✅ Supported", "REFUTED": "❌ Refuted"}.get(
-                    item["verdict"], "❔ Not enough evidence")
-                st.markdown(f"**{label}**")
-                st.text(item["claim"])
-                if item["source"]:
-                    st.text(f"Evidence: \"{item['quote']}\"")
-                    st.link_button(item["source"]["title"], item["source"]["url"])
-                else:
-                    st.caption(item["reason"])
+        st.caption(SECRET_HINT)
+    else:
+        if st.button("Check facts"):
+            if not article.strip():
+                st.warning("Please paste some text first.")
+            else:
+                results = run_fact_check(article)
+                if results is not None:
+                    st.session_state["facts"] = (article, results)
+        checked, results = st.session_state.get("facts", (None, []))
+        if checked == article:
+            show_facts(results)
