@@ -1,6 +1,7 @@
 """Check claims against evidence from Wikipedia and Google Fact Check."""
 import os
 import re
+import time
 
 import requests
 
@@ -32,8 +33,13 @@ def search_wikipedia(query: str) -> list[dict]:
     params = {"action": "query", "format": "json", "generator": "search",
               "gsrsearch": query, "gsrlimit": 3, "prop": "extracts|info",
               "exintro": 1, "explaintext": 1, "inprop": "url"}
-    response = requests.get("https://en.wikipedia.org/w/api.php", params=params,
-                            headers=HEADERS, timeout=20)
+    for attempt in range(4):
+        time.sleep(1)  # stay well inside Wikipedia's rate limit
+        response = requests.get("https://en.wikipedia.org/w/api.php", params=params,
+                                headers=HEADERS, timeout=20)
+        if response.status_code != 429 or attempt == 3:
+            break
+        time.sleep(min(float(response.headers.get("retry-after", 10)), 60))
     response.raise_for_status()
     pages = response.json().get("query", {}).get("pages", {}).values()
     return [{"title": p["title"], "url": p["fullurl"], "text": p.get("extract", "")[:1500]}

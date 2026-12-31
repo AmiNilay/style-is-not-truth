@@ -7,14 +7,16 @@ from pathlib import Path
 
 import pandas as pd
 
-from factcheck import check_claim
+from factcheck import check_claim, extract_claims
 
 
 def main():
     claims = pd.read_csv("eval/claims.csv")
     rows = []
     for claim, expected in claims[["claim", "expected"]].itertuples(index=False):
-        got = check_claim(claim)["verdict"]
+        # Build the search phrase the same way the app does
+        found = extract_claims(claim)
+        got = check_claim(claim, found[0].get("search") if found else None)["verdict"]
         rows.append({"claim": claim, "expected": expected, "got": got})
         print(f"{expected:>20} -> {got:<20} {claim}", flush=True)
 

@@ -1,0 +1,67 @@
+{
+  "claims": 12,
+  "correct": 11,
+  "confident_and_wrong": 0,
+  "details": [
+    {
+      "claim": "The Eiffel Tower is located in Paris.",
+      "expected": "SUPPORTED",
+      "got": "SUPPORTED"
+    },
+    {
+      "claim": "Barack Obama was born in Hawaii.",
+      "expected": "SUPPORTED",
+      "got": "SUPPORTED"
+    },
+    {
+      "claim": "The Amazon River is in South America.",
+      "expected": "SUPPORTED",
+      "got": "SUPPORTED"
+    },
+    {
+      "claim": "Marie Curie won two Nobel Prizes.",
+      "expected": "SUPPORTED",
+      "got": "SUPPORTED"
+    },
+    {
+      "claim": "The Eiffel Tower is located in Berlin.",
+      "expected": "REFUTED",
+      "got": "REFUTED"
+    },
+    {
+      "claim": "Barack Obama was born in Kenya.",
+      "expected": "REFUTED",
+      "got": "REFUTED"
+    },
+    {
+      "claim": "The Great Wall of China is in Brazil.",
+      "expected": "REFUTED",
+      "got": "REFUTED"
+    },
+    {
+      "claim": "Albert Einstein won the Nobel Prize in Literature.",
+      "expected": "REFUTED",
+      "got": "NOT_ENOUGH_EVIDENCE"
+    },
+    {
+      "claim": "The mayor of a small town secretly owns forty-two cats.",
+      "expected": "NOT_ENOUGH_EVIDENCE",
+      "got": "NOT_ENOUGH_EVIDENCE"
+    },
+    {
+      "claim": "A local bakery sold exactly 913 loaves last Tuesday.",
+      "expected": "NOT_ENOUGH_EVIDENCE",
+      "got": "NOT_ENOUGH_EVIDENCE"
+    },
+    {
+      "claim": "My neighbour's car was repainted green this morning.",
+      "expected": "NOT_ENOUGH_EVIDENCE",
+      "got": "NOT_ENOUGH_EVIDENCE"
+    },
+    {
+      "claim": "A senator privately told a friend that they dislike pineapple.",
+      "expected": "NOT_ENOUGH_EVIDENCE",
+      "got": "NOT_ENOUGH_EVIDENCE"
+    }
+  ]
+}
