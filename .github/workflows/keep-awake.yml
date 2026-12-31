@@ -1,0 +1,39 @@
+name: keep-awake
+
+# Streamlit puts an app to sleep after 12 hours without visitors.
+on:
+  schedule:
+    - cron: "17 */6 * * *"  # every 6 hours, leaving room for late runs
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: keep-awake
+
+jobs:
+  visit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install playwright
+      - run: playwright install --with-deps chromium
+      - run: python scripts/keep_awake.py
+      # One commit a day. It also stops GitHub from switching off this schedule
+      # after 60 days without activity in the repository.
+      - name: Record a daily heartbeat
+        if: github.ref == 'refs/heads/main'
+        run: |
+          date -u +%F > .github/heartbeat.txt
+          git add .github/heartbeat.txt
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "Nilay Naha"
+          git config user.email "100094390+AmiNilay@users.noreply.github.com"
+          git commit -m "chore: daily keep-awake heartbeat"
+          git pull --rebase origin main
+          git push
