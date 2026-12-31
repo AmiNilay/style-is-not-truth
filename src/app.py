@@ -136,9 +136,12 @@ def check_facts(article: str, on_step) -> tuple[list | None, str]:
         return None, "Today's free fact checks are used up. Please try again tomorrow."
     try:
         results = factcheck.check_article(article, on_step)
-    except Exception as error:  # show API problems instead of crashing
+    except Exception as error:
         shared.refund()  # a failed check does not count against the limits
-        return None, f"Could not check the facts: {error}"
+        if isinstance(error, llm.ServiceBusy):
+            return None, str(error)
+        print(f"Fact check failed: {error!r}", file=sys.stderr)  # details go to the log only
+        return None, "The fact check did not work this time. Please try again in a few minutes."
     st.session_state["checks"] = used + 1
     shared.save(article, results)
     return results, ""

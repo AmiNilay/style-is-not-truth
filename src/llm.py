@@ -23,6 +23,14 @@ PROVIDERS = {
 }
 
 
+class ServiceBusy(RuntimeError):
+    """A temporary problem whose message is written for visitors."""
+
+
+DAILY_LIMIT = ("Today's free AI limit is used up, so the facts were not checked. "
+               "The style check still works. Please try again tomorrow.")
+
+
 def _provider():
     for name, (url, model) in PROVIDERS.items():
         if os.getenv(name):
@@ -61,12 +69,15 @@ def ask_json(system: str, user: str) -> dict:
     for attempt in range(4):
         response = requests.post(url, json=body, timeout=60,
                                  headers={"Authorization": f"Bearer {key}"})
+        wait = float(response.headers.get("retry-after", 30))
+        # Gemini names the daily limit in the reply; Groq asks for a long wait
+        if response.status_code == 429 and ("PerDay" in response.text or wait > 120):
+            raise ServiceBusy(DAILY_LIMIT)
         if response.status_code in (429, 503) and attempt < 3:
-            wait = float(response.headers.get("retry-after", 30))
-            if wait > 120:
-                raise RuntimeError("Daily free limit reached. Try again tomorrow.")
             time.sleep(wait + 1)
             continue
+        if response.status_code in (429, 503):
+            raise ServiceBusy("The AI is busy right now. Please try again in a few minutes.")
         if not response.ok:
             raise RuntimeError(f"LLM error {response.status_code}: {response.text[:300]}")
         return json.loads(response.json()["choices"][0]["message"]["content"])
