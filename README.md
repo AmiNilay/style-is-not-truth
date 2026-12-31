@@ -53,6 +53,8 @@ seen during its own training, which would flatter its score.
 
 ## Fact checking
 
+<img src="docs/fact-check.png" alt="Three claims checked, each with a quote and a source link" width="600">
+
 ```mermaid
 flowchart LR
     A[Article] --> B[LLM picks up to 3 claims]
@@ -89,6 +91,9 @@ streamlit run src/app.py
 For fact checking, put a free [Gemini](https://aistudio.google.com/apikey) or
 [Groq](https://console.groq.com) key in a `.env` file: `GEMINI_API_KEY=...` or
 `GROQ_API_KEY=...`
+
+On Streamlit Community Cloud, add the key under the app's **Secrets**, with quotes:
+`GEMINI_API_KEY = "..."`
 
 ## Reproduce the results
 
