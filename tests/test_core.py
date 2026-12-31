@@ -8,6 +8,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 import factcheck  # noqa: E402
+import llm  # noqa: E402
 import view  # noqa: E402
 from limits import SharedChecks  # noqa: E402
 from textclean import clean  # noqa: E402
@@ -172,3 +173,20 @@ def test_visitors_are_told_each_ai_step(monkeypatch):
 
 def test_empty_result_names_the_ai():
     assert "Gemini read this story" in view.claims([], "Gemini")
+
+
+@pytest.mark.parametrize("status, headers, text, message", [
+    (429, {}, '"quotaId": "GenerateRequestsPerDayPerProjectPerModel-FreeTier"', "Today's free AI limit"),
+    (429, {"retry-after": "3600"}, "", "Today's free AI limit"),
+    (503, {}, "", "The AI is busy"),
+])
+def test_ai_limits_give_a_message_for_visitors(monkeypatch, status, headers, text, message):
+    reply = FakeReply({})
+    reply.status_code, reply.headers, reply.text, reply.ok = status, headers, text, False
+    waits = []
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    monkeypatch.setattr(llm.time, "sleep", waits.append)
+    monkeypatch.setattr(llm.requests, "post", lambda *a, **k: reply)
+    with pytest.raises(llm.ServiceBusy, match=message):
+        llm.ask_json("system", "user")
+    assert not (status == 429 and waits)  # a daily limit is not worth waiting for

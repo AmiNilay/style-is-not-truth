@@ -6,7 +6,7 @@ import time
 import requests
 from sklearn.feature_extraction.text import TfidfVectorizer
 
-from llm import ask_json
+from llm import ServiceBusy, ask_json
 
 # Wikipedia asks automated clients to identify themselves
 HEADERS = {"User-Agent": "FakeNewsDetector/1.0 (educational project)"}
@@ -44,7 +44,7 @@ def _wikipedia(**params) -> dict:
         if attempt < 4:
             time.sleep(min(float(response.headers.get("retry-after", 5)), 60))
     # Failing loudly is better than reporting "no evidence" when nothing was searched
-    raise RuntimeError("Wikipedia is busy. Please try again in a minute.")
+    raise ServiceBusy("Wikipedia is busy. Please try again in a minute.")
 
 
 def best_passages(text: str, claim: str, limit: int = 3000) -> str:
