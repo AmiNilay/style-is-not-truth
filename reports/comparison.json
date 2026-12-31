@@ -4,6 +4,10 @@
     "accuracy": 0.4875,
     "macro_f1": 0.4413
   },
+  "distilbert": {
+    "accuracy": 0.425,
+    "macro_f1": 0.4118
+  },
   "gemini-flash-lite-latest": {
     "accuracy": 0.8625,
     "macro_f1": 0.8614

@@ -1,0 +1,45 @@
+{
+  "val": {
+    "accuracy": 0.9958,
+    "macro_f1": 0.9957,
+    "confusion_FAKE_REAL": [
+      [
+        1670,
+        12
+      ],
+      [
+        4,
+        2082
+      ]
+    ]
+  },
+  "test": {
+    "accuracy": 0.9973,
+    "macro_f1": 0.9973,
+    "confusion_FAKE_REAL": [
+      [
+        1675,
+        8
+      ],
+      [
+        2,
+        2083
+      ]
+    ]
+  },
+  "external": {
+    "accuracy": 0.435,
+    "macro_f1": 0.4204,
+    "confusion_FAKE_REAL": [
+      [
+        817,
+        2167
+      ],
+      [
+        1177,
+        1758
+      ]
+    ]
+  },
+  "train_minutes": 27.1
+}

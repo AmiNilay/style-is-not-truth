@@ -1,34 +1,67 @@
-# Fake News Detector
+# Style Is Not Truth
 
-A classifier that scores 98% on its own test set, why that number is misleading,
-and a source-backed fact checker built as the response.
+A fake news classifier that scores **99.7%** on its own test set and **43.5%** on
+news from a different collection, and the source-backed fact checker built in
+response.
 
 ## The finding
 
-The usual approach (TF-IDF + logistic regression on the popular Fake/True news
-dataset) looks excellent until it meets news from a different collection.
+Models trained on the popular Fake/True news dataset look excellent until they
+meet news collected by someone else.
 
-| Simple model | Same collection | Different collection |
+| Model | Same collection | Different collection (5,919 articles) |
 |---|---|---|
-| Leaked clues left in | 98.4% | 57.0% |
-| Leaked clues removed | 97.3% | 55.7% |
+| TF-IDF + logistic regression, leaked clues left in | 98.4% | 57.0% |
+| TF-IDF + logistic regression, leaked clues removed | 97.3% | 55.7% |
+| DistilBERT, fine-tuned, leaked clues removed | 99.7% | 43.5% |
 
-Guessing at random would score about 50%.
+The two classes are close to equal in size, so guessing scores about 50%.
 
 - 99% of the "real" articles contain `(Reuters)` and almost no fake ones do.
-  `reuters` was the strongest signal in the first version of this model.
-- Removing that and other obvious clues did **not** fix the problem. The model
-  still learns the writing style of the sources, not whether a story is true.
+  `reuters` was the strongest signal in the first version of this project.
+- Removing that and other obvious clues did **not** fix the problem.
+- A bigger model did not fix it either. DistilBERT fitted the training sources
+  even better and did worse on new ones.
+- These models learn how particular sources write, not whether a story is true.
 
-## What the app does
+### Against an LLM
+
+The same 80 articles (40 fake, 40 real) from the different collection:
+
+| Model | Accuracy | Macro F1 |
+|---|---|---|
+| TF-IDF + logistic regression | 48.8% | 0.44 |
+| DistilBERT | 42.5% | 0.41 |
+| `gemini-flash-lite-latest`, no training | 86.3% | 0.86 |
+
+This is a small sample, and these are old news stories that the LLM may have
+seen during its own training, which would flatter its score.
+
+## Fact checking
+
+```mermaid
+flowchart LR
+    A[Article] --> B[LLM picks up to 3 claims]
+    B --> C[Search Wikipedia and Google Fact Check]
+    C --> D[LLM judges using only that evidence]
+    D --> E{Is the quote really in the source?}
+    E -- yes --> F[Supported or Refuted, with link]
+    E -- no --> G[Not enough evidence]
+```
+
+On [12 hand-written claims](eval/claims.csv) it got 11 right and gave no
+confident wrong answers. The miss was answered "Not enough evidence".
+
+This is a small, easy test. An earlier run searched with the whole claim sentence
+and missed some false claims; the figure above is from after the evaluation was
+changed to build short search phrases, as the app does.
+
+## The app
 
 - **Writing style:** says whether text reads like the fake or real articles it
-  was trained on, shows the words behind the decision, and answers "not sure"
-  when confidence is low.
-- **Fact check:** an LLM picks out claims, the app searches Wikipedia (and
-  optionally Google Fact Check), and the LLM judges each claim using only that
-  evidence. A verdict is accepted only if the quoted sentence really appears in
-  the cited source. Otherwise it answers "Not enough evidence".
+  was trained on, shows the words behind the simple model's decision, and answers
+  "not sure" when confidence is low. DistilBERT appears too if you have trained it.
+- **Fact check:** the pipeline above.
 
 ## Run it
 
@@ -57,7 +90,7 @@ For fact checking, put a free [Gemini](https://aistudio.google.com/apikey) or
 python src/prepare_data.py
 python src/train.py
 pip install -r requirements-train.txt
-python src/train_bert.py          # GPU recommended
+python src/train_bert.py          # about 27 minutes on a GTX 1650
 python src/evaluate_llm.py        # needs an LLM key
 python src/evaluate_factcheck.py  # needs an LLM key
 ```
@@ -65,10 +98,8 @@ python src/evaluate_factcheck.py  # needs an LLM key
 ## Limits
 
 - English only, trained on US political news from around 2016 to 2017.
-- The style check is not a truth check.
-- **Work in progress:** the fact checker and the LLM comparison have not been
-  measured yet, and DistilBERT results are not in this file yet.
+- The style check is not a truth check, and on unfamiliar sources it is
+  unreliable.
 - Fact checking covers only what its sources cover. Recent or local events will
   usually come back as "Not enough evidence".
-- Both test collections are from a similar period and topic, so performance on
-  today's news is likely to differ.
+- Each model was trained once with one random seed.

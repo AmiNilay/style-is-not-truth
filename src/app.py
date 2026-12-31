@@ -86,6 +86,8 @@ style_tab, fact_tab = st.tabs(["Writing style", "Fact check"])
 
 with style_tab:
     st.write("Judges **how** the text is written, not whether it is true.")
+    st.caption("In testing on news from another collection, this check was right only "
+               "about half the time. Use Fact check for anything that matters.")
     if st.button("Check style"):
         text = clean(article)
         if len(text.split()) < MIN_WORDS:
