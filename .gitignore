@@ -10,3 +10,4 @@ models/*
 *.pkl
 venv/
 data/processed/
+reports/llm_cache.json

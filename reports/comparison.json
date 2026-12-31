@@ -1,0 +1,11 @@
+{
+  "articles": 80,
+  "tfidf": {
+    "accuracy": 0.4875,
+    "macro_f1": 0.4413
+  },
+  "gemini-flash-lite-latest": {
+    "accuracy": 0.8625,
+    "macro_f1": 0.8614
+  }
+}
