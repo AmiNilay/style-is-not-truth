@@ -57,6 +57,14 @@ CSS = """<style>
 .claim .why { color:var(--muted); font-size:.9375rem; margin-top:.375rem; }
 .claim .src { font-size:.9375rem; }
 
+.how { border-top:3px solid var(--ink); margin-top:4rem; padding-top:1.5rem; }
+.how h2 { font-size:1.75rem; font-weight:700; letter-spacing:-.02em; line-height:1.15; }
+.how ol { list-style:none; margin:1.5rem 0 0; padding:0; display:grid; gap:1.5rem 2rem;
+  grid-template-columns:repeat(auto-fit, minmax(13rem, 1fr)); }
+.how li { margin:0; padding:.875rem 0 0; border-top:1px solid var(--rule); font-size:1rem; }
+.how li b { display:block; font-weight:700; margin-bottom:.25rem; }
+.how li p { color:var(--muted); }
+
 .find { border-top:3px solid var(--ink); margin-top:4rem; padding-top:1.5rem; }
 .find h2 { font-size:1.75rem; font-weight:700; letter-spacing:-.02em; line-height:1.15;
   text-wrap:balance; max-width:34rem; }
@@ -74,7 +82,7 @@ CSS = """<style>
 </style>"""
 
 MASTHEAD = """<div class="v mast"><h1>Style is not truth</h1>
-<p>Paste a news story. See how it sounds, then see what the evidence says.</p></div>"""
+<p>Paste a news story. One AI judges how it sounds. Another checks its claims against the evidence.</p></div>"""
 
 
 def style_label(p_real: float | None) -> str | None:
@@ -93,7 +101,7 @@ def summary(label: str | None, facts: list | None) -> str:
     if facts is None:
         evidence = "The facts were not checked."
     elif not facts:
-        evidence = "No checkable claims were found."
+        evidence = "It has no specific claim to check."
     else:
         total = len(facts)
         refuted = sum(f["verdict"] == "REFUTED" for f in facts)
@@ -132,8 +140,8 @@ def highlight(article: str, pulls: dict[str, float], limit: int = 16) -> str:
 
 
 def style_column(models: list[tuple[str, float]], article: str, pulls: dict[str, float]) -> str:
-    head = ('<div class="v col"><h3>How it sounds</h3><p class="note">Judged on wording alone. '
-            'On unfamiliar news this is right only about half the time.</p>')
+    head = ('<div class="v col"><h3>How it sounds</h3><p class="note">Judged by a model I trained, on wording '
+            'alone. On unfamiliar news it is right only about half the time.</p>')
     if not models:
         return head + "<p>Paste at least 30 words to judge the style.</p></div>"
     return (head + "".join(scale(name, p) for name, p in models)
@@ -142,8 +150,24 @@ def style_column(models: list[tuple[str, float]], article: str, pulls: dict[str,
             '<mark class="fake">fake</mark> or <mark class="real">real</mark>.</p></div>')
 
 
-EVIDENCE_HEAD = ('<div class="v col"><h3>What the evidence says</h3><p class="note">Up to three '
-                 'claims, checked against Wikipedia. Open the source before relying on it.</p></div>')
+def evidence_head(ai: str) -> str:
+    return (f'<div class="v col"><h3>What the evidence says</h3><p class="note">Claims picked and '
+            f'judged by {ai}, using Wikipedia. Open the source before relying on it.</p></div>')
+
+
+def step_label(ai: str, step: str, number: int, total: int) -> str:
+    return {"read": f"{ai} is reading the story",
+            "search": f"Searching Wikipedia for claim {number} of {total}",
+            "judge": f"{ai} is judging claim {number} of {total}"}[step]
+
+
+def how_it_works(ai: str) -> str:
+    steps = [("My trained model", "Judges the writing style and highlights the words that swayed it."),
+             (ai, "Reads the story and picks out up to three claims."),
+             ("Wikipedia search", "Finds pages about each claim. No AI in this step."),
+             (ai, "Judges each claim using only those pages. Its quote must really be in the source.")]
+    items = "".join(f"<li><b>{who}</b><p>{what}</p></li>" for who, what in steps)
+    return f'<div class="v how"><h2>How the AI works</h2><ol>{items}</ol></div>'
 
 
 def claim(item: dict) -> str:
@@ -163,9 +187,10 @@ def claim(item: dict) -> str:
             f'<p class="said">{escape(item["claim"])}</p>{detail}</div>')
 
 
-def claims(facts: list) -> str:
+def claims(facts: list, ai: str) -> str:
     if not facts:
-        return '<div class="v"><p>No checkable claims found in this story.</p></div>'
+        return (f'<div class="v"><p>{ai} read this story and found no specific claim to check. '
+                'Claims need details, such as a name, a place or a number.</p></div>')
     return '<div class="v">' + "".join(claim(f) for f in facts) + "</div>"
 
 

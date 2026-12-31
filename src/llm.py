@@ -40,6 +40,11 @@ def model_name() -> str:
     return found[2] if found else "no-model"
 
 
+def ai_name() -> str:
+    """The name shown to visitors."""
+    return "Groq" if os.getenv("GROQ_API_KEY") and not os.getenv("GEMINI_API_KEY") else "Gemini"
+
+
 def ask_json(system: str, user: str) -> dict:
     """Send one request and return the parsed JSON reply."""
     found = _provider()

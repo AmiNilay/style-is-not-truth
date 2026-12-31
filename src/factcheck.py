@@ -129,11 +129,18 @@ def judge(claim: str, sources: list[dict]) -> dict:
     return result
 
 
-def check_claim(claim: str, search: str | None = None) -> dict:
+def check_claim(claim: str, search: str | None = None, on_step=lambda step: None) -> dict:
+    """on_step is told "search" and then "judge" as each part starts."""
     query = search or claim
-    return judge(claim, search_factchecks(query) + search_wikipedia(query, claim))
+    on_step("search")
+    sources = search_factchecks(query) + search_wikipedia(query, claim)
+    on_step("judge")
+    return judge(claim, sources)
 
 
-def check_article(article: str) -> list[dict]:
-    return [check_claim(c["claim"], c.get("search")) for c in extract_claims(article)
-            if c.get("claim")]
+def check_article(article: str, on_step=lambda step, number, total: None) -> list[dict]:
+    on_step("read", 0, 0)
+    found = [c for c in extract_claims(article) if c.get("claim")]
+    return [check_claim(c["claim"], c.get("search"),
+                        lambda step, number=number: on_step(step, number, len(found)))
+            for number, c in enumerate(found, 1)]

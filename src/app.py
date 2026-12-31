@@ -121,7 +121,7 @@ def check_style(article: str) -> dict:
     return {"models": models, "pulls": word_pulls(model, text)}
 
 
-def check_facts(article: str) -> tuple[list | None, str]:
+def check_facts(article: str, on_step) -> tuple[list | None, str]:
     """Return (results, ""), or (None, why the facts were not checked)."""
     if not llm.api_key():
         return None, f"Fact checking needs a GEMINI_API_KEY or GROQ_API_KEY. {SECRET_HINT}"
@@ -135,7 +135,7 @@ def check_facts(article: str) -> tuple[list | None, str]:
     if not shared.take():
         return None, "Today's free fact checks are used up. Please try again tomorrow."
     try:
-        results = factcheck.check_article(article)
+        results = factcheck.check_article(article, on_step)
     except Exception as error:  # show API problems instead of crashing
         shared.refund()  # a failed check does not count against the limits
         return None, f"Could not check the facts: {error}"
@@ -152,14 +152,17 @@ def show_results(article: str):
     left, right = st.columns(2, gap="large")
     left.html(view.style_column(models, article, result["style"]["pulls"]))
     with right:
-        st.html(view.EVIDENCE_HEAD)
+        st.html(view.evidence_head(llm.ai_name()))
         if "facts" not in result:
-            with st.spinner("Looking for evidence. This can take up to a minute."):
-                result["facts"], result["problem"] = check_facts(article)
+            slot = st.empty()
+            status = slot.status("Starting the fact check")
+            result["facts"], result["problem"] = check_facts(
+                article, lambda *step: status.update(label=view.step_label(llm.ai_name(), *step)))
+            slot.empty()
         if result["facts"] is None:
             st.info(result["problem"])
         else:
-            st.html(view.claims(result["facts"]))
+            st.html(view.claims(result["facts"], llm.ai_name()))
     label = view.style_label(models[0][1] if models else None)
     headline.html(view.summary(label, result["facts"]))
 
@@ -189,6 +192,7 @@ if st.button("Check this story", type="primary"):
 if article.strip() and st.session_state.get("result", {}).get("article") == article:
     show_results(article)
 
+st.html(view.how_it_works(llm.ai_name()))
 reports = ROOT / "reports"
 st.html(view.finding(json.loads((reports / "baseline.json").read_text()),
                      json.loads((reports / "distilbert.json").read_text())))
