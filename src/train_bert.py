@@ -1,5 +1,7 @@
 """Fine-tune DistilBERT on the cleaned data. Sized for a 4 GB GPU.
 
+Mixed precision is deliberately off: on a GTX 1650 it was about 5x slower.
+
 Run from the project root after prepare_data.py.
 """
 import json
@@ -39,8 +41,7 @@ def score(model, data, device) -> dict:
     preds, labels = [], []
     for batch in data:
         labels.extend(batch.pop("labels").tolist())
-        with torch.autocast(device.type, enabled=device.type == "cuda"):
-            logits = model(**batch.to(device)).logits
+        logits = model(**batch.to(device)).logits
         preds.extend(logits.argmax(1).cpu().tolist())
     return {
         "accuracy": round(float(accuracy_score(labels, preds)), 4),
@@ -66,17 +67,14 @@ def main():
     optimizer = torch.optim.AdamW(model.parameters(), lr=LR, weight_decay=0.01)
     total = len(train) * EPOCHS
     scheduler = get_linear_schedule_with_warmup(optimizer, total // 10, total)
-    scaler = torch.amp.GradScaler(enabled=device.type == "cuda")
 
     start, step = time.time(), 0
     for epoch in range(EPOCHS):
         model.train()
         for batch in train:
-            with torch.autocast(device.type, enabled=device.type == "cuda"):
-                loss = model(**batch.to(device)).loss
-            scaler.scale(loss).backward()
-            scaler.step(optimizer)
-            scaler.update()
+            loss = model(**batch.to(device)).loss
+            loss.backward()
+            optimizer.step()
             scheduler.step()
             optimizer.zero_grad()
             step += 1
