@@ -8,6 +8,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 import factcheck  # noqa: E402
+import view  # noqa: E402
 from limits import SharedChecks  # noqa: E402
 from textclean import clean  # noqa: E402
 
@@ -132,3 +133,28 @@ def test_refund_never_goes_below_zero():
     shared.refund()
     assert shared.take()
     assert not shared.take()
+
+
+def test_page_escapes_text_from_users_and_sources():
+    bad = "<script>alert(1)</script>"
+    item = {"claim": bad, "verdict": "REFUTED", "quote": bad, "reason": bad,
+            "source": {"title": bad, "url": "javascript:alert(1)"}}
+    html = (view.claim(item) + view.claim({**item, "source": None})
+            + view.highlight(bad + " watch", {"script": -1.0, "watch": -1.0}))
+    assert "<script" not in html
+    assert "href" not in html
+
+
+def test_highlight_marks_each_direction():
+    html = view.highlight("Just a statement.", {"just": -2.0, "statement": 1.0})
+    assert html == '<mark class="fake">Just</mark> a <mark class="real">statement</mark>.'
+
+
+@pytest.mark.parametrize("p_real, label", [(0.9, "real"), (0.1, "fake"), (0.6, "unsure"), (None, None)])
+def test_style_label(p_real, label):
+    assert view.style_label(p_real) == label
+
+
+def test_summary_puts_refuted_claims_first():
+    facts = [{"verdict": "SUPPORTED"}, {"verdict": "REFUTED"}, {"verdict": "NOT_ENOUGH_EVIDENCE"}]
+    assert "refutes 1 of 3 claims" in view.summary("real", facts)

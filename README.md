@@ -8,15 +8,16 @@ response.
 
 **Live demo:** https://style-is-not-truth.streamlit.app/
 
-![An invented story rated as real reporting](docs/style-invented.png)
+![A calm story with false facts: it sounds like real reporting, but the evidence refutes 2 of 3 claims](docs/calm-but-false.png)
 
-The story above is made up. It is rated "real reporting" because it is written
-like one.
+The story above sounds like real reporting, and two of its three claims are false.
+Screenshots are from a local run. The online demo leaves out DistilBERT to stay
+within its memory limit.
 
 <details>
-<summary>Another example: sensational writing rated as fake</summary>
+<summary>Another example: a sensational rumour</summary>
 
-![Sensational text rated as fake news](docs/style-fake.png)
+![A sensational rumour that sounds like fake news and has no checkable claims](docs/sensational.png)
 
 </details>
 
@@ -55,8 +56,6 @@ seen during its own training, which would flatter its score.
 
 ## Fact checking
 
-<img src="docs/fact-check.png" alt="Three claims checked, each with a quote and a source link" width="600">
-
 ```mermaid
 flowchart LR
     A[Article] --> B[LLM picks up to 3 claims]
@@ -77,10 +76,14 @@ those were fixed scored between 9 and 11.
 
 ## The app
 
-- **Writing style:** says whether text reads like the fake or real articles it
-  was trained on, shows the words behind the simple model's decision, and answers
-  "not sure" when confidence is low. DistilBERT appears too if you have trained it.
-- **Fact check:** the pipeline above.
+One button runs both checks and shows them side by side:
+
+- **How it sounds:** where the story falls between fake news and real reporting,
+  with the words that pulled the simple model each way highlighted in the text.
+  It says "not sure" when confidence is low. DistilBERT appears too if you have
+  trained it.
+- **What the evidence says:** the fact checking pipeline above, with a quote and a
+  link for each verdict.
 
 ## Run it
 

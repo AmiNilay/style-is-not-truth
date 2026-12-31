@@ -1,4 +1,5 @@
 """Streamlit app: writing-style classifier plus source-backed claim checking."""
+import json
 import os
 import sys
 from pathlib import Path
@@ -12,15 +13,31 @@ sys.path.insert(0, str(SRC))
 
 import factcheck  # noqa: E402
 import llm  # noqa: E402
+import view  # noqa: E402
 from limits import SharedChecks  # noqa: E402
 from textclean import clean  # noqa: E402
 
-UNSURE_BELOW = 0.70
 MIN_WORDS = 30
 MAX_CHECKS_PER_SESSION = 3
 MAX_CHECKS_PER_DAY = 30  # shared by all visitors, to protect the free LLM limit
 
-st.set_page_config(page_title="Fake News Detector", layout="centered")
+st.set_page_config(page_title="Style is not truth", layout="wide")
+
+EXAMPLES = {
+    "A sensational rumour": (
+        "WATCH: You just won't believe what this senator did! America is furious after the "
+        "video went viral. The mainstream media does not want you to see this, but we have the "
+        "truth. Just look at how they react. Share this before it gets deleted!"),
+    "An invented but serious story": (
+        "The transport committee said in a statement on Tuesday that it would delay a vote on "
+        "the infrastructure bill until next month. A spokesman told reporters that lawmakers "
+        "needed more time to review the costs. The Republican chairman said talks with "
+        "Democratic members were continuing and that officials expected an agreement."),
+    "False facts in a calm voice": (
+        "Marie Curie won two Nobel Prizes, a museum spokesman told reporters on Tuesday. "
+        "He said in a statement that the Eiffel Tower is located in Berlin and that the Great "
+        "Wall of China is in Brazil, and officials added that the exhibition would open next month."),
+}
 
 
 def load_secrets() -> str:
@@ -79,117 +96,99 @@ def bert_probability_real(text: str, bert) -> float:
         return float(model(**inputs).logits.softmax(1)[0, 1])
 
 
-def influential_words(model, text: str, toward_real: bool, limit: int = 8) -> list[str]:
-    """Words that pushed the simple model toward its answer, strongest first."""
+def word_pulls(model, text: str) -> dict[str, float]:
+    """How far each word pulled the simple model: above zero is toward real."""
     vectorizer, classifier = model[0], model[1]
-    row = vectorizer.transform([text])
-    contribution = row.multiply(classifier.coef_[0]).tocsr()
-    pairs = zip(contribution.indices, contribution.data)
-    wanted = [(i, v) for i, v in pairs if (v > 0) == toward_real]
-    wanted.sort(key=lambda p: abs(p[1]), reverse=True)
+    row = vectorizer.transform([text]).multiply(classifier.coef_[0]).tocsr()
     names = vectorizer.get_feature_names_out()
-    return [names[i] for i, _ in wanted[:limit]]
+    pulls = {}
+    for index, value in zip(row.indices, row.data):
+        words = names[index].split()  # share a two-word phrase between its words
+        for word in words:
+            pulls[word] = pulls.get(word, 0) + float(value) / len(words)
+    return pulls
 
 
-def show_style(name: str, p_real: float):
-    confidence = max(p_real, 1 - p_real)
-    if confidence < UNSURE_BELOW:
-        st.warning(f"**{name}:** not sure")
-    elif p_real >= 0.5:
-        st.success(f"**{name}:** reads like real reporting ({confidence:.0%})")
-    else:
-        st.error(f"**{name}:** reads like fake news ({confidence:.0%})")
-
-
-def run_style_check(text: str) -> list:
-    """Return (model name, probability of real, influential words) for each model."""
+def check_style(article: str) -> dict:
+    text = clean(article)
+    if len(text.split()) < MIN_WORDS:
+        return {"models": [], "pulls": {}}
     model = load_baseline()
-    p_real = float(model.predict_proba([text])[0, 1])
-    found = [("Simple model (TF-IDF)", p_real, influential_words(model, text, p_real >= 0.5))]
+    models = [("Simple model", float(model.predict_proba([text])[0, 1]))]
     bert = load_bert()
     if bert:
-        found.append(("DistilBERT", bert_probability_real(text, bert), []))
-    return found
+        models.append(("DistilBERT", bert_probability_real(text, bert)))
+    return {"models": models, "pulls": word_pulls(model, text)}
 
 
-def run_fact_check(text: str):
-    """Return the results, or None after showing why there are none."""
+def check_facts(article: str) -> tuple[list | None, str]:
+    """Return (results, ""), or (None, why the facts were not checked)."""
+    if not llm.api_key():
+        return None, f"Fact checking needs a GEMINI_API_KEY or GROQ_API_KEY. {SECRET_HINT}"
     shared = shared_checks()
-    saved = shared.get(text)
+    saved = shared.get(article)
     if saved is not None:  # asked before: costs nothing
-        return saved
+        return saved, ""
     used = st.session_state.get("checks", 0)
     if used >= MAX_CHECKS_PER_SESSION:
-        st.warning("Demo limit reached for this visit.")
-        return None
+        return None, "You have used this visit's fact checks. The style check still works."
     if not shared.take():
-        st.warning("The demo has used today's free checks. Please try again tomorrow.")
-        return None
+        return None, "Today's free fact checks are used up. Please try again tomorrow."
     try:
-        with st.spinner("Searching for evidence..."):
-            results = factcheck.check_article(text)
+        results = factcheck.check_article(article)
     except Exception as error:  # show API problems instead of crashing
         shared.refund()  # a failed check does not count against the limits
-        st.error(f"Could not check facts: {error}")
-        return None
+        return None, f"Could not check the facts: {error}"
     st.session_state["checks"] = used + 1
-    shared.save(text, results)
-    return results
+    shared.save(article, results)
+    return results, ""
 
 
-def show_facts(results: list):
-    if not results:
-        st.info("No checkable claims found.")
-    for item in results:
-        label = {"SUPPORTED": "✅ Supported", "REFUTED": "❌ Refuted"}.get(
-            item["verdict"], "❔ Not enough evidence")
-        st.markdown(f"**{label}**")
-        st.text(item["claim"])
-        if item["source"]:
-            st.text(f"Evidence: \"{item['quote']}\"")
-            st.link_button(item["source"]["title"], item["source"]["url"])
+def show_results(article: str):
+    """Show the style at once, then fill in the evidence when it arrives."""
+    result = st.session_state["result"]
+    models = result["style"]["models"]
+    headline = st.empty()
+    left, right = st.columns(2, gap="large")
+    left.html(view.style_column(models, article, result["style"]["pulls"]))
+    with right:
+        st.html(view.EVIDENCE_HEAD)
+        if "facts" not in result:
+            with st.spinner("Looking for evidence. This can take up to a minute."):
+                result["facts"], result["problem"] = check_facts(article)
+        if result["facts"] is None:
+            st.info(result["problem"])
         else:
-            st.caption(item["reason"])
+            st.html(view.claims(result["facts"]))
+    label = view.style_label(models[0][1] if models else None)
+    headline.html(view.summary(label, result["facts"]))
 
 
-st.title("📰 Fake News Detector")
-st.caption("Trained on US political news from around 2016 to 2017. It can be wrong.")
-article = st.text_area("Paste a news article (English):", height=220, max_chars=10000)
+def use_example(text: str):
+    st.session_state["article"] = text
 
-style_tab, fact_tab = st.tabs(["Writing style", "Fact check"])
 
-# Results are kept in the session so that using one tab does not wipe the other.
-# Each is stored with its article and hidden once the text changes.
-with style_tab:
-    st.write("Judges **how** the text is written, not whether it is true.")
-    st.caption("In testing on news from another collection, this check was right only "
-               "about half the time. Use Fact check for anything that matters.")
-    if st.button("Check style"):
-        text = clean(article)
-        if len(text.split()) < MIN_WORDS:
-            st.warning(f"Please paste at least {MIN_WORDS} words.")
-        else:
-            st.session_state["style"] = (article, run_style_check(text))
-    checked, found = st.session_state.get("style", (None, []))
-    if checked == article:
-        for name, p_real, words in found:
-            show_style(name, p_real)
-            if words:
-                st.write("Words that pushed it that way: " + ", ".join(words))
+st.html(view.CSS)
+st.html(view.MASTHEAD)
 
-with fact_tab:
-    st.write("Picks out claims and looks for evidence, with links.")
-    if not llm.api_key():
-        st.info("Fact checking needs a free GEMINI_API_KEY or GROQ_API_KEY.")
-        st.caption(SECRET_HINT)
+with st.container(horizontal=True, vertical_alignment="center", gap="small"):
+    st.markdown("Try one:", width="content")
+    for name, text in EXAMPLES.items():
+        st.button(name, on_click=use_example, args=(text,))
+
+article = st.text_area("News story, in English", height=190, max_chars=10000, key="article",
+                       placeholder="Paste a story here, or try one of the examples above.")
+
+if st.button("Check this story", type="primary"):
+    if article.strip():
+        st.session_state["result"] = {"article": article, "style": check_style(article)}
     else:
-        if st.button("Check facts"):
-            if not article.strip():
-                st.warning("Please paste some text first.")
-            else:
-                results = run_fact_check(article)
-                if results is not None:
-                    st.session_state["facts"] = (article, results)
-        checked, results = st.session_state.get("facts", (None, []))
-        if checked == article:
-            show_facts(results)
+        st.warning("Paste a story first, or pick an example.")
+
+# Results belong to one text, so they are hidden once it changes
+if article.strip() and st.session_state.get("result", {}).get("article") == article:
+    show_results(article)
+
+reports = ROOT / "reports"
+st.html(view.finding(json.loads((reports / "baseline.json").read_text()),
+                     json.loads((reports / "distilbert.json").read_text())))

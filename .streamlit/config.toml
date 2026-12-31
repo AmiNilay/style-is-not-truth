@@ -1,0 +1,12 @@
+[theme]
+base = "light"
+primaryColor = "#14181B"
+backgroundColor = "#EDF0F0"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#14181B"
+linkColor = "#1D4E89"
+borderColor = "#BCC5C8"
+showWidgetBorder = true
+baseRadius = "3px"
+font = "'Libre Franklin':https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700;800&display=swap, sans-serif"
+headingFont = "Newsreader:https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap, serif"
