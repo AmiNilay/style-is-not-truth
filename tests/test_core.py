@@ -158,3 +158,17 @@ def test_style_label(p_real, label):
 def test_summary_puts_refuted_claims_first():
     facts = [{"verdict": "SUPPORTED"}, {"verdict": "REFUTED"}, {"verdict": "NOT_ENOUGH_EVIDENCE"}]
     assert "refutes 1 of 3 claims" in view.summary("real", facts)
+
+
+def test_visitors_are_told_each_ai_step(monkeypatch):
+    monkeypatch.setattr(factcheck, "extract_claims", lambda text: [{"claim": "A"}, {"claim": "B"}])
+    monkeypatch.setattr(factcheck, "search_wikipedia", lambda query, claim: [])
+    seen = []
+    factcheck.check_article("story", lambda *step: seen.append(view.step_label("Gemini", *step)))
+    assert seen == ["Gemini is reading the story",
+                    "Searching Wikipedia for claim 1 of 2", "Gemini is judging claim 1 of 2",
+                    "Searching Wikipedia for claim 2 of 2", "Gemini is judging claim 2 of 2"]
+
+
+def test_empty_result_names_the_ai():
+    assert "Gemini read this story" in view.claims([], "Gemini")
