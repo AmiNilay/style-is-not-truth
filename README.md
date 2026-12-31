@@ -103,3 +103,15 @@ python src/evaluate_factcheck.py  # needs an LLM key
 - Fact checking covers only what its sources cover. Recent or local events will
   usually come back as "Not enough evidence".
 - Each model was trained once with one random seed.
+
+## Tests
+
+```bash
+pip install pytest
+pytest tests
+```
+
+## License
+
+[MIT](LICENSE) (c) 2026 Nilay Naha. The datasets are not included and have their
+own terms.
