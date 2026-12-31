@@ -20,13 +20,25 @@ MAX_CHECKS_PER_SESSION = 3
 
 st.set_page_config(page_title="Fake News Detector", layout="centered")
 
-# On Streamlit Cloud the keys come from the app's secrets
-try:
+
+def load_secrets() -> int:
+    """Copy API keys from Streamlit secrets. Returns how many secrets the app sees."""
+    try:
+        found = dict(st.secrets)
+    except Exception:  # no secrets file, or it cannot be read
+        return 0
+    for value in list(found.values()):
+        if hasattr(value, "items"):  # keys placed under a [section] heading
+            found.update(value)
     for name in ("GEMINI_API_KEY", "GROQ_API_KEY", "GOOGLE_FACTCHECK_KEY"):
-        if name in st.secrets:
-            os.environ.setdefault(name, st.secrets[name])
-except FileNotFoundError:
-    pass
+        value = str(found.get(name, "")).strip()
+        if value:
+            os.environ[name] = value
+    return len(found)
+
+
+# On Streamlit Cloud the keys come from the app's secrets
+SECRET_COUNT = load_secrets()
 
 
 @st.cache_resource
@@ -108,6 +120,9 @@ with fact_tab:
     used = st.session_state.get("checks", 0)
     if not llm.api_key():
         st.info("Fact checking needs a free GEMINI_API_KEY or GROQ_API_KEY.")
+        # A count only: never show names or values, which could expose a key
+        st.caption(f"Saved secrets this app can see: {SECRET_COUNT}. "
+                   "None of them is a filled-in key with either name.")
     elif st.button("Check facts"):
         if not article.strip():
             st.warning("Please paste some text first.")
