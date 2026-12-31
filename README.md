@@ -4,6 +4,20 @@ A fake news classifier that scores **99.7%** on its own test set and **43.5%** o
 news from a different collection, and the source-backed fact checker built in
 response.
 
+**Live demo:** https://style-is-not-truth.streamlit.app/
+
+![An invented story rated as real reporting](docs/style-invented.png)
+
+The story above is made up. It is rated "real reporting" because it is written
+like one.
+
+<details>
+<summary>Another example: sensational writing rated as fake</summary>
+
+![Sensational text rated as fake news](docs/style-fake.png)
+
+</details>
+
 ## The finding
 
 Models trained on the popular Fake/True news dataset look excellent until they
