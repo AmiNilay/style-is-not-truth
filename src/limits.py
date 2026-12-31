@@ -34,6 +34,12 @@ class SharedChecks:
             self.used += 1
             return True
 
+    def refund(self):
+        """Give a check back when it failed."""
+        with self.lock:
+            self._new_day()
+            self.used = max(0, self.used - 1)
+
     def save(self, article: str, results: list):
         with self.lock:
             self._new_day()

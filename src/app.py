@@ -125,13 +125,14 @@ def run_fact_check(text: str):
     if not shared.take():
         st.warning("The demo has used today's free checks. Please try again tomorrow.")
         return None
-    st.session_state["checks"] = used + 1
     try:
         with st.spinner("Searching for evidence..."):
             results = factcheck.check_article(text)
     except Exception as error:  # show API problems instead of crashing
+        shared.refund()  # a failed check does not count against the limits
         st.error(f"Could not check facts: {error}")
         return None
+    st.session_state["checks"] = used + 1
     shared.save(text, results)
     return results
 

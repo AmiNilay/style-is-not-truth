@@ -117,3 +117,18 @@ def test_wikipedia_raises_instead_of_returning_nothing(monkeypatch):
     monkeypatch.setattr(factcheck.requests, "get", lambda *a, **k: FakeReply(BUSY))
     with pytest.raises(RuntimeError):
         factcheck._wikipedia(list="search")
+
+
+def test_failed_check_is_given_back():
+    shared = SharedChecks(daily_limit=1)
+    assert shared.take()
+    shared.refund()
+    assert shared.take()
+    assert not shared.take()
+
+
+def test_refund_never_goes_below_zero():
+    shared = SharedChecks(daily_limit=1)
+    shared.refund()
+    assert shared.take()
+    assert not shared.take()
