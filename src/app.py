@@ -22,7 +22,7 @@ st.set_page_config(page_title="Fake News Detector", layout="centered")
 
 # On Streamlit Cloud the keys come from the app's secrets
 try:
-    for name in ("GROQ_API_KEY", "GOOGLE_FACTCHECK_KEY"):
+    for name in ("GEMINI_API_KEY", "GROQ_API_KEY", "GOOGLE_FACTCHECK_KEY"):
         if name in st.secrets:
             os.environ.setdefault(name, st.secrets[name])
 except FileNotFoundError:
@@ -105,7 +105,7 @@ with fact_tab:
     st.write("Picks out claims and looks for evidence, with links.")
     used = st.session_state.get("checks", 0)
     if not llm.api_key():
-        st.info("Fact checking needs a free Groq API key in GROQ_API_KEY.")
+        st.info("Fact checking needs a free GEMINI_API_KEY or GROQ_API_KEY.")
     elif st.button("Check facts"):
         if not article.strip():
             st.warning("Please paste some text first.")

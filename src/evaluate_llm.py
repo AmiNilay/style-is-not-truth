@@ -11,7 +11,7 @@ import joblib
 import pandas as pd
 from sklearn.metrics import accuracy_score, f1_score
 
-from llm import DEFAULT_MODEL, ask_json
+from llm import ask_json, model_name
 
 PER_CLASS = 40
 CACHE = Path("reports/llm_cache.json")
@@ -22,9 +22,9 @@ Return JSON: {"label": "FAKE" or "REAL"}"""
 
 def llm_label(text: str, cache: dict) -> str:
     snippet = " ".join(text.split()[:400])
-    key = hashlib.sha1(f"{DEFAULT_MODEL}|{snippet}".encode()).hexdigest()
+    key = hashlib.sha1(f"{model_name()}|{snippet}".encode()).hexdigest()
     if key not in cache:
-        cache[key] = ask_json(PROMPT, snippet, model=DEFAULT_MODEL).get("label", "")
+        cache[key] = ask_json(PROMPT, snippet).get("label", "")
         CACHE.write_text(json.dumps(cache))
     return cache[key]
 
@@ -51,7 +51,7 @@ def main():
 
     cache = json.loads(CACHE.read_text()) if CACHE.exists() else {}
     preds = [llm_label(t, cache) for t in texts]
-    results[DEFAULT_MODEL] = metrics(labels, preds)
+    results[model_name()] = metrics(labels, preds)
 
     Path("reports/comparison.json").write_text(json.dumps(results, indent=2))
     print(json.dumps(results, indent=2))

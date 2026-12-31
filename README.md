@@ -39,8 +39,9 @@ pip install -r requirements.txt
 streamlit run src/app.py
 ```
 
-For fact checking, put a free [Groq](https://console.groq.com) key in a `.env`
-file: `GROQ_API_KEY=...`
+For fact checking, put a free [Gemini](https://aistudio.google.com/apikey) or
+[Groq](https://console.groq.com) key in a `.env` file: `GEMINI_API_KEY=...` or
+`GROQ_API_KEY=...`
 
 ## Reproduce the results
 
@@ -57,8 +58,8 @@ python src/prepare_data.py
 python src/train.py
 pip install -r requirements-train.txt
 python src/train_bert.py          # GPU recommended
-python src/evaluate_llm.py        # needs the Groq key
-python src/evaluate_factcheck.py  # needs the Groq key
+python src/evaluate_llm.py        # needs an LLM key
+python src/evaluate_factcheck.py  # needs an LLM key
 ```
 
 ## Limits
